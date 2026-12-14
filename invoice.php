@@ -36,6 +36,16 @@ if (!$SALES_INVOICE->id) {
 $COMPANY_PROFILE = new CompanyProfile($SALES_INVOICE->company_id);
 $CUSTOMER_MASTER = new CustomerMaster($SALES_INVOICE->customer_id);
 
+// Invoice logo: the invoice company's logo from Company Profile. If that company has
+// no logo, use the same logo as the system header (the logged-in user's company).
+$invoiceLogoPath = '';
+foreach ([$COMPANY_PROFILE, new CompanyProfile($US->company_id)] as $logoCompany) {
+    if (!empty($logoCompany->image_name) && file_exists('uploads/company-logos/' . $logoCompany->image_name)) {
+        $invoiceLogoPath = 'uploads/company-logos/' . $logoCompany->image_name;
+        break;
+    }
+}
+
 // Generate public PDF URL
 $pdfBaseUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://$_SERVER[HTTP_HOST]";
 $pdfUrl = $pdfBaseUrl . $_SERVER['REQUEST_URI'];
@@ -266,12 +276,7 @@ function amountInWords($amount)
         <div class="card" id="invoice-content">
             <div class="card-body">
                 <?php if ($isTaxInvoice) {
-                    // Only the invoice company's own logo (Company Profile). No default logo,
-                    // so another company's logo is never printed on this tax invoice.
-                    $logoPath = '';
-                    if (!empty($COMPANY_PROFILE->image_name) && file_exists('uploads/company-logos/' . $COMPANY_PROFILE->image_name)) {
-                        $logoPath = 'uploads/company-logos/' . $COMPANY_PROFILE->image_name;
-                    }
+                    $logoPath = $invoiceLogoPath;
 
                     // Older VAT invoices get a tax invoice number the first time they are printed
                     if (empty($SALES_INVOICE->tax_invoice_no)) {
@@ -459,16 +464,10 @@ function amountInWords($amount)
                             <!-- Left: Logo & Company -->
                             <div class="d-flex align-items-center gap-3">
                                 <div class="flex-shrink-0">
-                                    <?php
-                                    $logoPath = 'assets/images/logo.png'; // Default
-                                    if (!empty($COMPANY_PROFILE->image_name) && file_exists('uploads/company-logos/' . $COMPANY_PROFILE->image_name)) {
-                                        $logoPath = 'uploads/company-logos/' . $COMPANY_PROFILE->image_name;
-                                    } elseif (file_exists('assets/images/logo.jpg')) {
-                                        $logoPath = 'assets/images/logo.jpg';
-                                    }
-                                    ?>
-                                    <img src="<?php echo $logoPath; ?>" alt="Logo"
-                                        style="max-height: 80px; max-width: 150px;">
+                                    <?php if ($invoiceLogoPath) { ?>
+                                        <img src="<?php echo htmlspecialchars($invoiceLogoPath); ?>" alt="Logo"
+                                            style="max-height: 80px; max-width: 150px;">
+                                    <?php } ?>
                                 </div>
                                 <div>
                                     <h4 class="mb-1 text-uppercase" style="font-weight:900;">
