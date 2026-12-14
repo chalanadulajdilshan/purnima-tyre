@@ -36,14 +36,11 @@ if (!$SALES_INVOICE->id) {
 $COMPANY_PROFILE = new CompanyProfile($SALES_INVOICE->company_id);
 $CUSTOMER_MASTER = new CustomerMaster($SALES_INVOICE->customer_id);
 
-// Invoice logo: the invoice company's logo from Company Profile. If that company has
-// no logo, use the same logo as the system header (the logged-in user's company).
+// Invoice logo: only the invoice company's own logo from Company Profile.
+// A company with no logo prints no logo.
 $invoiceLogoPath = '';
-foreach ([$COMPANY_PROFILE, new CompanyProfile($US->company_id)] as $logoCompany) {
-    if (!empty($logoCompany->image_name) && file_exists('uploads/company-logos/' . $logoCompany->image_name)) {
-        $invoiceLogoPath = 'uploads/company-logos/' . $logoCompany->image_name;
-        break;
-    }
+if (!empty($COMPANY_PROFILE->image_name) && file_exists('uploads/company-logos/' . $COMPANY_PROFILE->image_name)) {
+    $invoiceLogoPath = 'uploads/company-logos/' . $COMPANY_PROFILE->image_name;
 }
 
 // Generate public PDF URL
