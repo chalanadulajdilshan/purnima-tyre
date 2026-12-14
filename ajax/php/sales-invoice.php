@@ -224,9 +224,9 @@ if (isset($_POST['create'])) {
     $SALES_INVOICE->invoice_date = $_POST['invoice_date'];
     $SALES_INVOICE->company_id = $_POST['company_id'];
     $SALES_INVOICE->customer_id = $_POST['customer_id'];
-    $SALES_INVOICE->customer_name = ucwords(strtolower(trim($_POST['customer_name'])));
+    $SALES_INVOICE->customer_name = ucwords(strtolower(trim($_POST['customer_name'])), " \t\r\n\f\v(");
     $SALES_INVOICE->customer_mobile = $_POST['customer_mobile'];
-    $SALES_INVOICE->customer_address = ucwords(strtolower(trim($_POST['customer_address'])));
+    $SALES_INVOICE->customer_address = ucwords(strtolower(trim($_POST['customer_address'])), " \t\r\n\f\v(");
     $SALES_INVOICE->recommended_person = isset($_POST['recommended_person']) ? ucwords(strtolower(trim($_POST['recommended_person']))) : null;
     $SALES_INVOICE->vehicle_no = isset($_POST['vehicle_no']) ? strtoupper(trim($_POST['vehicle_no'])) : '';
     $SALES_INVOICE->department_id = $_POST['department_id'];
@@ -259,7 +259,10 @@ if (isset($_POST['create'])) {
 
     // VAT invoices get their own tax invoice number, e.g. 26DEC_NMS_00012
     if ($invoiceResult && $tax > 0) {
-        SalesInvoice::assignTaxInvoiceNo($invoiceResult, $COMPANY_PROFILE->company_code, $_POST['invoice_date']);
+        // Use the company selected on the invoice, not the logged-in user's company
+        $INVOICE_COMPANY = new CompanyProfile($SALES_INVOICE->company_id);
+        $taxCompanyCode = !empty($INVOICE_COMPANY->id) ? $INVOICE_COMPANY->company_code : $COMPANY_PROFILE->company_code;
+        SalesInvoice::assignTaxInvoiceNo($invoiceResult, $taxCompanyCode, $_POST['invoice_date']);
     }
 
     // If this invoice was created from a quotation, mark that quotation as invoiced
@@ -410,33 +413,35 @@ if (isset($_POST['create'])) {
                 $STOCK_TRANSACTION->create();
             }
 
-            if ($paymentType == 1) {
-                $payments = json_decode($_POST['payments'], true); // decode JSON â†’ array
+        }
 
-                if (is_array($payments)) {
-                    foreach ($payments as $payment) {
-                        $INVOICE_PAYMENT = new InvoicePayment(NULL);
-                        $INVOICE_PAYMENT->invoice_id = $invoiceTableId;
-                        $INVOICE_PAYMENT->method_id = $payment['method_id'];
-                        $INVOICE_PAYMENT->amount = $payment['amount'];
-                        $INVOICE_PAYMENT->reference_no = $payment['reference_no'] ?? null;
-                        $INVOICE_PAYMENT->bank_name = $payment['bank_name'] ?? null;
-                        $INVOICE_PAYMENT->cheque_date = $payment['cheque_date'] ?? null;
+        // Payments and audit log are saved once per invoice (not once per item)
+        if ($paymentType == 1) {
+            $payments = json_decode($_POST['payments'], true); // decode JSON â†’ array
 
-                        $res = $INVOICE_PAYMENT->create();
-                    }
+            if (is_array($payments)) {
+                foreach ($payments as $payment) {
+                    $INVOICE_PAYMENT = new InvoicePayment(NULL);
+                    $INVOICE_PAYMENT->invoice_id = $invoiceTableId;
+                    $INVOICE_PAYMENT->method_id = $payment['method_id'];
+                    $INVOICE_PAYMENT->amount = $payment['amount'];
+                    $INVOICE_PAYMENT->reference_no = $payment['reference_no'] ?? null;
+                    $INVOICE_PAYMENT->bank_name = $payment['bank_name'] ?? null;
+                    $INVOICE_PAYMENT->cheque_date = $payment['cheque_date'] ?? null;
+
+                    $res = $INVOICE_PAYMENT->create();
                 }
             }
-            //audit log 
-            $AUDIT_LOG = new AuditLog(NUll);
-            $AUDIT_LOG->ref_id = $invoiceTableId;
-            $AUDIT_LOG->ref_code = $_POST['invoice_no'];
-            $AUDIT_LOG->action = 'CREATE';
-            $AUDIT_LOG->description = 'CREATE INVOICE NO #' . $invoiceTableId;
-            $AUDIT_LOG->user_id = $_SESSION['id'];
-            $AUDIT_LOG->created_at = date("Y-m-d H:i:s");
-            $AUDIT_LOG->create();
         }
+        //audit log 
+        $AUDIT_LOG = new AuditLog(NUll);
+        $AUDIT_LOG->ref_id = $invoiceTableId;
+        $AUDIT_LOG->ref_code = $_POST['invoice_no'];
+        $AUDIT_LOG->action = 'CREATE';
+        $AUDIT_LOG->description = 'CREATE INVOICE NO #' . $invoiceTableId;
+        $AUDIT_LOG->user_id = $_SESSION['id'];
+        $AUDIT_LOG->created_at = date("Y-m-d H:i:s");
+        $AUDIT_LOG->create();
 
         echo json_encode([
             "status" => 'success',
@@ -465,9 +470,9 @@ if (isset($_POST['update'])) {
     $SALES_INVOICE->invoice_date = $_POST['invoice_date']; // You can update the date or other details here
     $SALES_INVOICE->company_id = $_POST['company_id'];
     $SALES_INVOICE->customer_id = $_POST['customer_id'];
-    $SALES_INVOICE->customer_name = ucwords(strtolower(trim($_POST['customer_name'])));
+    $SALES_INVOICE->customer_name = ucwords(strtolower(trim($_POST['customer_name'])), " \t\r\n\f\v(");
     $SALES_INVOICE->customer_mobile = $_POST['customer_mobile'];
-    $SALES_INVOICE->customer_address = ucwords(strtolower(trim($_POST['customer_address'])));
+    $SALES_INVOICE->customer_address = ucwords(strtolower(trim($_POST['customer_address'])), " \t\r\n\f\v(");
     $SALES_INVOICE->recommended_person = isset($_POST['recommended_person']) ? ucwords(strtolower(trim($_POST['recommended_person']))) : null;
 
 

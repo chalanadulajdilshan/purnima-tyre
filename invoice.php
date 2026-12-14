@@ -288,6 +288,31 @@ function amountInWords($amount)
 
                     $TEMP_SALES_ITEM = new SalesInvoiceItem(null);
                     $taxItems = $TEMP_SALES_ITEM->getItemsByInvoiceId($invoice_id);
+                    // Print lines in the order they were entered
+                    usort($taxItems, function ($a, $b) {
+                        return (int) $a['id'] - (int) $b['id'];
+                    });
+
+                    // Prices are stored with VAT included. Show each line without VAT, and
+                    // put any rounding difference on the largest line so the lines add up
+                    // exactly to the Total Value of Supply.
+                    $vatDivisor = 1 + ($vatPercentage / 100);
+                    $taxLines = [];
+                    $linesTotal = 0;
+                    $largestKey = null;
+                    foreach ($taxItems as $key => $taxItem) {
+                        $quantity = (float) $taxItem['quantity'];
+                        $lineInclVat = (float) $taxItem['price'] * $quantity;
+                        $lineAmount = round($lineInclVat / $vatDivisor, 2);
+                        $taxLines[$key] = ['qty' => $quantity, 'amount' => $lineAmount];
+                        $linesTotal += $lineAmount;
+                        if ($largestKey === null || $lineAmount > $taxLines[$largestKey]['amount']) {
+                            $largestKey = $key;
+                        }
+                    }
+                    if ($largestKey !== null) {
+                        $taxLines[$largestKey]['amount'] = round($taxLines[$largestKey]['amount'] + ($totalSupply - $linesTotal), 2);
+                    }
                 ?>
                     <!-- TAX INVOICE PRINT -->
                     <div class="tax-invoice">
@@ -377,15 +402,16 @@ function amountInWords($amount)
                             </thead>
                             <tbody>
                                 <?php foreach ($taxItems as $key => $taxItem) {
-                                    $price = (float) $taxItem['price'];
-                                    $quantity = (int) $taxItem['quantity'];
+                                    $quantity = $taxLines[$key]['qty'];
+                                    $lineAmount = $taxLines[$key]['amount'];
+                                    $unitPrice = $quantity > 0 ? $lineAmount / $quantity : 0;
                                 ?>
                                     <tr>
                                         <td class="text-center"><?php echo $key + 1; ?></td>
                                         <td><?php echo htmlspecialchars(trim($taxItem['item_code_name'] . ' ' . $taxItem['display_name'])); ?></td>
-                                        <td class="text-end"><?php echo number_format($price, 2); ?></td>
-                                        <td class="text-end"><?php echo $quantity; ?></td>
-                                        <td class="text-end"><?php echo number_format($price * $quantity, 2); ?></td>
+                                        <td class="text-end"><?php echo number_format($unitPrice, 2); ?></td>
+                                        <td class="text-end"><?php echo rtrim(rtrim(number_format($quantity, 2), '0'), '.'); ?></td>
+                                        <td class="text-end"><?php echo number_format($lineAmount, 2); ?></td>
                                     </tr>
                                 <?php } ?>
                                 <tr>
