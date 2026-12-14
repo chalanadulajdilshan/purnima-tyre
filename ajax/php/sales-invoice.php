@@ -257,6 +257,11 @@ if (isset($_POST['create'])) {
 
     $invoiceResult = $SALES_INVOICE->create();
 
+    // VAT invoices get their own tax invoice number, e.g. 26DEC_NMS_00012
+    if ($invoiceResult && $tax > 0) {
+        SalesInvoice::assignTaxInvoiceNo($invoiceResult, $COMPANY_PROFILE->company_code, $_POST['invoice_date']);
+    }
+
     // If this invoice was created from a quotation, mark that quotation as invoiced
     if ($invoiceResult && !empty($_POST['quotation_id'])) {
         $QUOTATION = new Quotation($_POST['quotation_id']);

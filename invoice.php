@@ -187,6 +187,7 @@ function amountInWords($amount)
             text-align: center;
             font-weight: 900;
             font-size: 26px;
+            color: #000;
             margin: 0;
             text-transform: uppercase;
         }
@@ -224,6 +225,19 @@ function amountInWords($amount)
         .tax-invoice table.ti-info td:nth-child(2) {
             width: 12px;
         }
+
+        .tax-invoice .ti-signatures {
+            display: flex;
+            gap: 40px;
+            margin-top: 55px;
+        }
+
+        .tax-invoice .ti-signatures div {
+            flex: 1;
+            border-top: 1px solid #000;
+            text-align: center;
+            padding-top: 6px;
+        }
     </style>
 
 </head>
@@ -259,8 +273,14 @@ function amountInWords($amount)
                         $logoPath = 'assets/images/logo.jpg';
                     }
 
-                    $purchaserTin = (!empty($CUSTOMER_MASTER->vat_no)) ? $CUSTOMER_MASTER->vat_no : '0';
-                    $invoiceDate = date('m/d/Y', strtotime($SALES_INVOICE->invoice_date));
+                    // Older VAT invoices get a tax invoice number the first time they are printed
+                    if (empty($SALES_INVOICE->tax_invoice_no)) {
+                        $SALES_INVOICE->tax_invoice_no = SalesInvoice::assignTaxInvoiceNo($SALES_INVOICE->id, $COMPANY_PROFILE->company_code, $SALES_INVOICE->invoice_date);
+                    }
+
+                    $purchaserTin = !empty($CUSTOMER_MASTER->vat_no) ? $CUSTOMER_MASTER->vat_no : '';
+                    $invoiceDate = date('d-m-y', strtotime($SALES_INVOICE->invoice_date));
+                    $paymentTerms = $SALES_INVOICE->payment_type == 2 ? 'Credit' : 'Cash';
                     $totalInclVat = (float) $SALES_INVOICE->grand_total;
                     $vatAmount = (float) $SALES_INVOICE->tax;
                     $totalSupply = $totalInclVat - $vatAmount;
@@ -285,11 +305,13 @@ function amountInWords($amount)
                                     <td style="width:50%;">
                                         <table class="ti-info">
                                             <tr><td>Invoice Date</td><td>:</td><td><?php echo $invoiceDate ?></td></tr>
+                                            <tr><td>Payment Terms</td><td>:</td><td><?php echo $paymentTerms ?></td></tr>
                                         </table>
                                     </td>
                                     <td>
                                         <table class="ti-info">
-                                            <tr><td>Tax Invoice No</td><td>:</td><td><?php echo htmlspecialchars($SALES_INVOICE->invoice_no) ?></td></tr>
+                                            <tr><td>Tax Invoice No</td><td>:</td><td><?php echo htmlspecialchars((string) $SALES_INVOICE->tax_invoice_no) ?></td></tr>
+                                            <tr><td>Invoice No</td><td>:</td><td><?php echo htmlspecialchars($SALES_INVOICE->invoice_no) ?></td></tr>
                                         </table>
                                     </td>
                                 </tr>
@@ -324,7 +346,7 @@ function amountInWords($amount)
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td>Additional Information if any:</td>
+                                    <td style="height:70px;">Additional Information if any:</td>
                                     <td>
                                         <table class="ti-info">
                                             <tr><td>Saleman</td><td>:</td><td><?php echo htmlspecialchars($SALES_INVOICE->recommended_person) ?></td></tr>
@@ -348,9 +370,9 @@ function amountInWords($amount)
                                 <tr>
                                     <th style="width:40px;">No</th>
                                     <th>Item Description</th>
-                                    <th style="width:110px;">Unit Price</th>
-                                    <th style="width:55px;">Qty</th>
-                                    <th style="width:140px;">Amount</th>
+                                    <th class="text-end" style="width:110px;">Unit Price</th>
+                                    <th class="text-end" style="width:55px;">Qty</th>
+                                    <th class="text-end" style="width:140px;">Amount</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -362,7 +384,7 @@ function amountInWords($amount)
                                         <td class="text-center"><?php echo $key + 1; ?></td>
                                         <td><?php echo htmlspecialchars(trim($taxItem['item_code_name'] . ' ' . $taxItem['display_name'])); ?></td>
                                         <td class="text-end"><?php echo number_format($price, 2); ?></td>
-                                        <td class="text-center"><?php echo $quantity; ?></td>
+                                        <td class="text-end"><?php echo $quantity; ?></td>
                                         <td class="text-end"><?php echo number_format($price * $quantity, 2); ?></td>
                                     </tr>
                                 <?php } ?>
@@ -384,14 +406,10 @@ function amountInWords($amount)
                             </tbody>
                         </table>
 
-                        <div style="margin-top:60px;">
-                            <table style="width:100%;">
-                                <tr>
-                                    <td style="text-align:center;">_____________________________<br><strong>Prepared By</strong></td>
-                                    <td style="text-align:center;">_____________________________<br><strong>Approved By</strong></td>
-                                    <td style="text-align:center;">_____________________________<br><strong>Received By</strong></td>
-                                </tr>
-                            </table>
+                        <div class="ti-signatures">
+                            <div><span>Prepared By</span></div>
+                            <div><span>Approved By</span></div>
+                            <div><span>Received By</span></div>
                         </div>
                     </div>
                 <?php } else { ?>

@@ -30,11 +30,89 @@ class SalesInvoice
     public $credit_period;
     public $due_date;
     public $is_return;
+    public $tax_invoice_no;
+
+    private static $taxInvoiceColumnChecked = false;
+
+    // Make sure the `tax_invoice_no` column exists (added on first use)
+    public static function ensureTaxInvoiceNoColumn()
+    {
+        if (self::$taxInvoiceColumnChecked) {
+            return;
+        }
+        self::$taxInvoiceColumnChecked = true;
+
+        $db = Database::getInstance();
+        $result = $db->readQuery("SHOW COLUMNS FROM `sales_invoice` LIKE 'tax_invoice_no'");
+        if ($result && mysqli_num_rows($result) > 0) {
+            return;
+        }
+
+        try {
+            mysqli_query($db->DB_CON, "ALTER TABLE `sales_invoice` ADD COLUMN `tax_invoice_no` VARCHAR(50) NULL DEFAULT NULL AFTER `invoice_no`");
+            mysqli_query($db->DB_CON, "ALTER TABLE `sales_invoice` ADD UNIQUE INDEX `uniq_tax_invoice_no` (`tax_invoice_no`)");
+        } catch (Throwable $e) {
+            // Column/index may already exist or the user lacks ALTER rights
+        }
+    }
+
+    // Build the next tax invoice number, e.g. 26DEC_NMS_00012
+    // (YY + month + company code + running number across all tax invoices)
+    public static function generateTaxInvoiceNo($companyCode, $invoiceDate = null)
+    {
+        self::ensureTaxInvoiceNoColumn();
+
+        $time = $invoiceDate ? strtotime($invoiceDate) : time();
+        if (!$time) {
+            $time = time();
+        }
+
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $companyCode));
+        if ($code === '') {
+            $code = 'INV';
+        }
+
+        $db = Database::getInstance();
+        $result = $db->readQuery("SELECT MAX(CAST(SUBSTRING_INDEX(`tax_invoice_no`, '_', -1) AS UNSIGNED)) AS last_no
+            FROM `sales_invoice` WHERE `tax_invoice_no` IS NOT NULL AND `tax_invoice_no` <> ''");
+        $row = $result ? mysqli_fetch_assoc($result) : null;
+        $next = ((int) ($row['last_no'] ?? 0)) + 1;
+
+        return date('y', $time) . strtoupper(date('M', $time)) . '_' . $code . '_' . str_pad($next, 5, '0', STR_PAD_LEFT);
+    }
+
+    // Give an invoice a tax invoice number (keeps an existing one). Returns the number or false.
+    public static function assignTaxInvoiceNo($invoiceId, $companyCode, $invoiceDate = null)
+    {
+        self::ensureTaxInvoiceNoColumn();
+        $db = Database::getInstance();
+        $invoiceId = (int) $invoiceId;
+
+        $existing = mysqli_fetch_assoc($db->readQuery("SELECT `tax_invoice_no` FROM `sales_invoice` WHERE `id` = $invoiceId"));
+        if (!empty($existing['tax_invoice_no'])) {
+            return $existing['tax_invoice_no'];
+        }
+
+        // Retry in case two invoices are saved at the same moment (unique index)
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $taxNo = self::generateTaxInvoiceNo($companyCode, $invoiceDate);
+            $safe = mysqli_real_escape_string($db->DB_CON, $taxNo);
+            try {
+                if (mysqli_query($db->DB_CON, "UPDATE `sales_invoice` SET `tax_invoice_no` = '$safe' WHERE `id` = $invoiceId")) {
+                    return $taxNo;
+                }
+            } catch (Throwable $e) {
+                // Duplicate number taken by another invoice: try the next one
+            }
+        }
+        return false;
+    }
 
     // Constructor to initialize the SalesInvoice object with an ID
     public function __construct($id = null)
     {
         if ($id) {
+            self::ensureTaxInvoiceNoColumn();
             $query = "SELECT * FROM `sales_invoice` WHERE `id` = " . (int) $id;
             $db = Database::getInstance();
             $result = mysqli_fetch_array($db->readQuery($query));
@@ -68,6 +146,7 @@ class SalesInvoice
                 $this->credit_period = $result['credit_period'];
                 $this->due_date = $result['due_date'];
                 $this->is_return = $result['is_return'];
+                $this->tax_invoice_no = $result['tax_invoice_no'] ?? null;
             }
         }
     }
