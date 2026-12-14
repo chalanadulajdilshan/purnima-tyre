@@ -266,11 +266,11 @@ function amountInWords($amount)
         <div class="card" id="invoice-content">
             <div class="card-body">
                 <?php if ($isTaxInvoice) {
-                    $logoPath = 'assets/images/logo.png';
+                    // Only the invoice company's own logo (Company Profile). No default logo,
+                    // so another company's logo is never printed on this tax invoice.
+                    $logoPath = '';
                     if (!empty($COMPANY_PROFILE->image_name) && file_exists('uploads/company-logos/' . $COMPANY_PROFILE->image_name)) {
                         $logoPath = 'uploads/company-logos/' . $COMPANY_PROFILE->image_name;
-                    } elseif (file_exists('assets/images/logo.jpg')) {
-                        $logoPath = 'assets/images/logo.jpg';
                     }
 
                     // Older VAT invoices get a tax invoice number the first time they are printed
@@ -317,7 +317,9 @@ function amountInWords($amount)
                     <!-- TAX INVOICE PRINT -->
                     <div class="tax-invoice">
                         <div class="ti-header">
-                            <img src="<?php echo $logoPath; ?>" alt="Logo">
+                            <?php if ($logoPath) { ?>
+                                <img src="<?php echo htmlspecialchars($logoPath); ?>" alt="Logo">
+                            <?php } ?>
                             <h2><?php echo htmlspecialchars($COMPANY_PROFILE->name) ?></h2>
                         </div>
 
